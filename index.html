@@ -93,6 +93,12 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#1a2a5a;border:1p
 @keyframes bob{0%,100%{transform:translateY(0) rotate(-1.2deg)}50%{transform:translateY(-7px) rotate(1.2deg)}}
 #cd{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;font:400 clamp(140px,26vw,340px)/1 Jua,sans-serif;color:#fff6d8;text-shadow:0 0 40px rgba(255,190,80,.95),0 0 100px rgba(255,140,60,.6);opacity:0}
 #cd.pop{animation:cdpop .95s ease-out forwards}
+#cd.word{font:400 clamp(60px,10vw,150px)/1.1 'Great Vibes',cursive;color:#ffe9a8}
+#cd.word.pop{animation:cdword 2.2s ease-out forwards}
+@keyframes cdword{0%{opacity:0;transform:scale(.5)}18%{opacity:1;transform:scale(1.05)}75%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.15)}}
+#merry .yr{font:400 clamp(44px,7vw,100px)/1 Jua,sans-serif;letter-spacing:.12em;background:linear-gradient(180deg,#fff6d0,#ffc94d);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 12px rgba(255,196,80,.85));opacity:0;margin-top:4px}
+#merry.on .yr{animation:yrIn 1.2s ease-out 1.8s forwards}
+@keyframes yrIn{from{opacity:0;transform:translateY(16px) scale(.9)}to{opacity:1;transform:none}}
 @keyframes cdpop{0%{opacity:0;transform:scale(2.3)}22%{opacity:1;transform:scale(1)}80%{opacity:1;transform:scale(.92)}100%{opacity:0;transform:scale(.7)}}
 #vbar .icon{padding:0 12px;font-size:18px}
 label.file{display:inline-flex;align-items:center;cursor:pointer}
@@ -182,7 +188,7 @@ window.FB.catch(()=>{});
 </div>
 <p class="hint" id="hint">끌어서 돌려보기 · 휠/두 손가락으로 확대</p>
 <div id="caption"></div>
-<div id="merry" aria-hidden="true"><div class="w"><span class="t">Merry Christmas</span><i class="comet"></i></div></div>
+<div id="merry" aria-hidden="true"><div class="w"><span class="t">Merry Christmas</span><i class="comet"></i></div><div id="merryYear" class="yr"></div></div>
 <div id="love"></div>
 <div id="dim"></div>
 <div id="wishes" aria-label="친구들의 소원"></div>
@@ -246,6 +252,10 @@ window.FB.catch(()=>{});
         <div class="row"><span class="link" id="aHost"></span><button class="ghost" data-copy="aHost">큰 화면 주소 복사</button></div>
         <div class="row"><button class="ghost" id="aQr">학생용 QR 크게 보기</button><a class="ghost" id="aOpen" target="_blank" rel="noopener">큰 화면 열기</a></div>
       </div>
+      <div class="sec"><h3>연출 테마</h3>
+        <div class="row"><select id="aTheme"><option value="auto">자동 (12월 25일까지 크리스마스, 그 뒤 새해)</option><option value="xmas">🎄 크리스마스</option><option value="newyear">🎆 새해</option></select><button class="ghost" id="aThemeSave">이 반에 저장</button><button class="ghost" id="aThemeAll">모든 반에 저장</button></div>
+        <p class="small" style="margin:0">하늘 글씨(Merry Christmas / Happy New Year), 산타 썰매 / 불꽃놀이, 카운트다운(3초 / 5초), 대기 음악, 기본 인사말이 함께 바뀌어요.</p>
+      </div>
       <div class="sec"><h3>마지막 인사말</h3>
         <textarea id="aGr" maxlength="80" placeholder="비워 두면 기본 인사말이 나와요"></textarea>
         <div class="row" style="margin-top:6px"><span class="small" style="flex:1">줄을 바꾸면 화면에서도 줄이 바뀌어요. (최대 80자)</span><button class="ghost" id="aGrSave">저장</button></div>
@@ -291,7 +301,15 @@ const BASE=location.origin+location.pathname;
 const stuURL=c=>BASE+'?class='+encodeURIComponent(c);
 const hostURL=c=>BASE+'?mode=host&class='+encodeURIComponent(c);
 let toastT;function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2800)}
+const NY_GREETING='올 한 해 정말 고마웠어, 얘들아.\n새해 복 많이 받아 ♥';
+let classTheme='auto',classGreeting='',lastTheme='';
+/* 테마: 관리 화면에서 고른 값 → 없으면 날짜로 자동 (12월 25일까지 크리스마스, 그 뒤 새해) */
+const autoTheme=()=>{const d=new Date();return d.getMonth()===11&&d.getDate()<=25?'xmas':'newyear'};
+const THEME=()=>{const q=Q.get('theme');if(q==='xmas'||q==='newyear')return q;return classTheme==='xmas'||classTheme==='newyear'?classTheme:autoTheme()};
+const NEWYEAR=()=>{const d=new Date();return d.getMonth()===11?d.getFullYear()+1:d.getFullYear()};
 function setGreeting(text){const el=$('love');el.textContent='';String(text||DEFAULT_GREETING).split('\n').forEach((line,i)=>{if(i)el.appendChild(document.createElement('br'));el.appendChild(document.createTextNode(line))})}
+function applyTheme(){const ny=THEME()==='newyear';document.querySelector('#merry .t').textContent=ny?'Happy New Year':'Merry Christmas';$('merryYear').textContent=ny?String(NEWYEAR()):'';setGreeting(classGreeting||(ny?NY_GREETING:DEFAULT_GREETING));
+  const th=THEME();if(lastTheme&&lastTheme!==th&&typeof window.__restartAmb==='function')window.__restartAmb();lastTheme=th}
 setGreeting();
 function showQR(url,title){
   $('qrTitle').textContent=title||'휴대폰 카메라로 찍어 들어와요';$('qrUrl').textContent=url;
@@ -887,6 +905,8 @@ function swell(out,t,dur,v){const c=AU.ctx,len=c.sampleRate*dur|0,b=c.createBuff
   const s=c.createBufferSource();s.buffer=b;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=5000;const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+dur);g.gain.setValueAtTime(0,t+dur+.01);s.connect(f);f.connect(g);g.connect(out);s.start(t)}
 /* 효과음 */
 function sfxTick(final){const c=actx();if(!c)return;const out=bus(.9),t=c.currentTime+.01;bell(out,final?84:79,t,.3,.5);tone(out,'sine',NF(final?96:91),t,.002,.12,.15)}
+function sfxWhistle(){const c=actx();if(!c)return;const out=bus(.35),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(700,t);o.frequency.exponentialRampToValueAtTime(1500,t+1.4);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035,t+.2);g.gain.linearRampToValueAtTime(0,t+1.5);o.connect(g);g.connect(out);o.start(t);o.stop(t+1.6)}
+function sfxPop(big){const c=actx();if(!c)return;const out=bus(.55),t=c.currentTime;boom(out,t,big?.55:.38);for(let k=0;k<(big?14:8);k++)noise(out,t+.25+Math.random()*1.1,.04,.12,6000,true)}
 function sfxSparkle(){const c=actx();if(!c)return;const out=bus(.9),t=c.currentTime+.02;[72,76,79,84,88,91,96,100].forEach((m,i)=>bell(out,m,t+i*.055,.22,1.2));for(let i=0;i<16;i++)bell(out,96+(Math.random()*16|0),t+.45+Math.random()*.9,.07,.8);swell(out,t,.5,.05)}
 /* 풍등 상승 음악 (약 34초: 잔잔하게 시작 → 점점 웅장 → 26초쯤 절정) */
 function playRiseSynth(){const c=actx();if(!c)return null;const out=bus(.9),T=c.currentTime+.05,b=60/84,bar=b*4;
@@ -928,14 +948,20 @@ const SONGS=[
    ch:'CCCCGGCCFFCCFFCCGGCCCGCC'},
   {q:.46,bar:4,mel:[[64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,.5],[64,4],[65,1],[65,1],[65,1.5],[65,.5],[65,1],[64,1],[64,1],[64,.5],[64,.5],[64,1],[62,1],[62,1],[64,1],[62,2],[67,2],[64,1],[64,1],[64,2],[64,1],[64,1],[64,2],[64,1],[67,1],[60,1.5],[62,.5],[64,4],[65,1],[65,1],[65,1.5],[65,.5],[65,1],[64,1],[64,1],[64,.5],[64,.5],[67,1],[67,1],[65,1],[62,1],[60,4]],
    ch:'CCCCFCDGCCCCFCGC'}];
-const CHORD={C:[48,55,64],F:[41,57,65],G:[43,59,62],D:[38,54,57]};
+const AULD={q:.62,bar:4,pick:1,mel:[[60,1],
+  [65,1.5],[65,.5],[65,1],[69,1],[67,1.5],[65,.5],[67,1],[69,1],[65,1.5],[65,.5],[69,1],[72,1],[74,3],[74,1],[72,1.5],[69,.5],[69,1],[65,1],[67,1.5],[65,.5],[67,1],[69,1],[65,1.5],[62,.5],[62,1],[60,1],[65,3],[60,1],
+  [65,1.5],[65,.5],[65,1],[69,1],[67,1.5],[65,.5],[67,1],[69,1],[65,1.5],[65,.5],[69,1],[72,1],[74,3],[74,1],[72,1.5],[69,.5],[69,1],[65,1],[67,1.5],[65,.5],[67,1],[69,1],[65,1.5],[62,.5],[62,1],[60,1],[65,4]],
+  ch:'FCFBFCBFFCFBFCBF'};
+const carolList=()=>THEME()==='newyear'?[AULD,SONGS[1]]:SONGS;
+const CHORD={C:[48,55,64],F:[41,57,65],G:[43,59,62],D:[38,54,57],B:[46,58,65]};
 function playSong(out,s,T){let t=T;s.mel.forEach(([m,d])=>{box(out,m+12,t,.18);t+=d*s.q});
-  [...s.ch].forEach((c,i)=>{const bt=T+i*s.bar*s.q,ch=CHORD[c];box(out,ch[0],bt,.09);for(let k=1;k<s.bar;k++){box(out,ch[1],bt+k*s.q,.045);box(out,ch[2],bt+k*s.q,.04)}});
+  [...s.ch].forEach((c,i)=>{const bt=T+((s.pick||0)+i*s.bar)*s.q,ch=CHORD[c];box(out,ch[0],bt,.09);for(let k=1;k<s.bar;k++){box(out,ch[1],bt+k*s.q,.045);box(out,ch[2],bt+k*s.q,.04)}});
   return t-T}
 function playCarols(){const c=actx();if(!c)return null;const out=bus(0);out.gain.setValueAtTime(0,c.currentTime);out.gain.linearRampToValueAtTime(.75,c.currentTime+3);let alive=true,i=0,next=c.currentTime+.3;
-  const sched=()=>{if(!alive)return;const d=playSong(out,SONGS[i++%SONGS.length],next);next+=d+2.5;AU.timers.push(setTimeout(sched,Math.max(0,(next-c.currentTime-2)*1000)))};sched();out._stop=()=>{alive=false};return out}
+  const list=carolList(),sched=()=>{if(!alive)return;const d=playSong(out,list[i++%list.length],next);next+=d+2.5;AU.timers.push(setTimeout(sched,Math.max(0,(next-c.currentTime-2)*1000)))};sched();out._stop=()=>{alive=false};return out}
 let amb=null;
 function startAmbient(){if(amb||show||MODE!=='host'||!actx())return;amb=AU.els.wait?{h:playEl('wait',3000)}:{bus:playCarols()}}
+window.__restartAmb=()=>{if(amb&&amb.bus){stopAmbient(1.5);setTimeout(()=>{if(!show)startAmbient()},1700)}};
 function stopAmbient(sec=1.5){if(!amb)return;const a=amb;amb=null;if(a.h)stopEl(a.h,sec);else if(a.bus){a.bus._stop();fadeBus(a.bus,sec)}}
 function stopMusic(k,sec=1.5){const h=music[k];if(!h)return;music[k]=null;if(h.el)stopEl(h,sec);else if(h.bus){h.bus._stop&&h.bus._stop();fadeBus(h.bus,sec)}}
 function stopAllSound(sec=1){stopMusic('rise',sec);stopMusic('greet',sec);stopMusic('wait',sec);stopAmbient(sec);AU.timers.forEach(clearTimeout);AU.timers=[]}
@@ -943,7 +969,7 @@ function stopAllSound(sec=1){stopMusic('rise',sec);stopMusic('greet',sec);stopMu
 {const w=document.querySelector('#merry .w');for(let i=0;i<16;i++){const sp=document.createElement('i');sp.className='sp';sp.style.left=rand(2,96)+'%';sp.style.top=rand(5,90)+'%';sp.style.animationDelay=rand(2.4,4.4)+'s';sp.style.transform='scale(.3)';w.appendChild(sp)}}
 let timers=[],show=null;
 function later(ms,fn){timers.push(setTimeout(fn,ms))}
-function clearShow(){timers.forEach(clearTimeout);timers=[];['caption','merry','love','dim'].forEach(id=>$(id).classList.remove('on'));$('cd').classList.remove('pop');$('wishes').classList.remove('on');sleighT=-1e12;trLife.fill(0)}
+function clearShow(){timers.forEach(clearTimeout);timers=[];shells=[];fLife.fill(0);['caption','merry','love','dim'].forEach(id=>$(id).classList.remove('on'));$('cd').classList.remove('pop');$('wishes').classList.remove('on');sleighT=-1e12;trLife.fill(0)}
 /* 반짝이 폭죽 (트리 꼭대기) */
 const BN=600,bPos=new Float32Array(BN*3),bVel=new Float32Array(BN*3),bCol=new Float32Array(BN*3),bBase=new Float32Array(BN*3),bLife=new Float32Array(BN);
 const burst=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({size:.6,map:dotTex,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
@@ -953,7 +979,23 @@ function fireBurst(){for(let i=0;i<BN;i++){const th=Math.random()*Math.PI*2,ph=M
 let burstOn=false;
 function stepBurst(dt,t){let any=false;for(let i=0;i<BN;i++){if(bLife[i]>0){any=true;bLife[i]-=dt;bVel[i*3+1]-=dt*5;for(let a=0;a<3;a++){bVel[i*3+a]*=1-dt*.8;bPos[i*3+a]+=bVel[i*3+a]*dt}const f=Math.max(0,Math.min(1,bLife[i]))*(.6+.4*Math.sin(t*25+i));for(let a=0;a<3;a++)bCol[i*3+a]=bBase[i*3+a]*f}}
   if(any||burstOn){burst.geometry.attributes.position.needsUpdate=true;burst.geometry.attributes.color.needsUpdate=true}burstOn=any}
-function cdShow(txt,final){const el=$('cd');el.textContent=txt;el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');sfxTick(final)}
+/* 불꽃놀이 (새해) */
+const FN=4000,fPos=new Float32Array(FN*3),fVel=new Float32Array(FN*3),fCol=new Float32Array(FN*3),fBase=new Float32Array(FN*3),fLife=new Float32Array(FN);let fI=0,shells=[],fwAny=false;
+const fwPts=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({size:1.15,map:dotTex,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+fwPts.geometry.setAttribute('position',new THREE.BufferAttribute(fPos,3));fwPts.geometry.setAttribute('color',new THREE.BufferAttribute(fCol,3));fwPts.frustumCulled=false;scene.add(fwPts);
+const FWC=[['#ff5a5a','#ffd24a'],['#62b6ff','#ffffff'],['#7dff9a','#ffd24a'],['#ff8fe0','#b28cff'],['#ffb35a','#fff3c4'],['#ffffff','#62b6ff'],['#ffd24a','#ff6a3a']].map(a=>a.map(c=>new THREE.Color(c)));
+function fwP(x,y,z,vx,vy,vz,c,life){const i=fI++%FN;fPos[i*3]=x;fPos[i*3+1]=y;fPos[i*3+2]=z;fVel[i*3]=vx;fVel[i*3+1]=vy;fVel[i*3+2]=vz;fBase[i*3]=c.r;fBase[i*3+1]=c.g;fBase[i*3+2]=c.b;fLife[i]=life}
+function launchShell(){const a=vO.theta+Math.PI+rand(-1.1,1.1),r=rand(28,58);shells.push({p:new THREE.Vector3(Math.sin(a)*r,1,Math.cos(a)*r),v:new THREE.Vector3(rand(-1.5,1.5),rand(25,31),rand(-1.5,1.5)),cols:pick(FWC),big:Math.random()<.3});sfxWhistle()}
+const TRAILC=new THREE.Color('#ffd98a');
+function stepFw(dt,t){
+  for(let k=shells.length-1;k>=0;k--){const s=shells[k];s.v.y-=12*dt;s.p.addScaledVector(s.v,dt);fwP(s.p.x,s.p.y,s.p.z,rand(-.5,.5),rand(-1,0),rand(-.5,.5),TRAILC,.45);
+    if(s.v.y<3){const n=s.big?300:180,sp=s.big?14:11;for(let j=0;j<n;j++){const th=Math.random()*Math.PI*2,ph=Math.acos(rand(-1,1)),v=sp*rand(.85,1);fwP(s.p.x,s.p.y,s.p.z,Math.sin(ph)*Math.cos(th)*v,Math.cos(ph)*v,Math.sin(ph)*Math.sin(th)*v,s.cols[j%2],rand(1.6,2.6))}sfxPop(s.big);shells.splice(k,1)}}
+  let any=shells.length>0;for(let i=0;i<FN;i++){if(fLife[i]>0){any=true;fLife[i]-=dt;fVel[i*3+1]-=4.5*dt;for(let a=0;a<3;a++){fVel[i*3+a]*=1-dt*1.2;fPos[i*3+a]+=fVel[i*3+a]*dt}const L=Math.max(0,Math.min(1,fLife[i])),tw=fLife[i]<.9?.45+.55*Math.abs(Math.sin(t*28+i)):1;for(let a=0;a<3;a++)fCol[i*3+a]=fBase[i*3+a]*L*tw}}
+  if(any||fwAny){fwPts.geometry.attributes.position.needsUpdate=true;fwPts.geometry.attributes.color.needsUpdate=true}fwAny=any}
+function fireworks(fromMs,toMs){for(let ms=fromMs;ms<toMs;ms+=rand(450,1100))later(ms,launchShell)}
+function volley(atMs,n){for(let k=0;k<n;k++)later(atMs+k*rand(90,160),launchShell)}
+function cdWord(txt){const el=$('cd');el.textContent=txt;el.classList.add('word');el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}
+function cdShow(txt,final){const el=$('cd');el.classList.remove('word');el.textContent=txt;el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');sfxTick(final)}
 /* 친구들 소원 카드 */
 function showWishes(){const box=$('wishes');box.textContent='';const N=people.length,cols=Math.max(3,Math.min(10,Math.ceil(Math.sqrt(N*2.4)))),rows=Math.ceil(N/cols);
   const cellW=innerWidth*.94/cols,cellH=innerHeight*.52/rows,cw=Math.min(210,cellW-14),fs=Math.max(12,Math.min(24,cw/8.2,cellH/3.6));
@@ -967,14 +1009,15 @@ function startShow(){
   actx();clearShow();clearLaunch();stopAllSound(1.2);$('wishes').textContent='';
   show={t0:performance.now(),spin0:tree.rotation.y};
   vO.goal={phi:1.28,r:42,ty:6};lastTouch=performance.now();
-  cdShow('3');later(1000,()=>cdShow('2'));later(2000,()=>cdShow('1',true));
-  later(3000,()=>{sfxSparkle();fireBurst();startLanterns();const cap=$('caption');cap.textContent=`우리 반의 소망 ${people.length}개가 하늘로 올라갑니다`;cap.classList.add('on');later(6000,()=>cap.classList.remove('on'))});
-  later(3200,()=>startMusic('rise'));
-  sleighT=performance.now()+14000;
-  later(26000,()=>{const m=$('merry');m.classList.remove('on');void m.offsetWidth;m.classList.add('on')});
-  later(35000,()=>$('merry').classList.remove('on'));
-  later(36500,()=>stopMusic('rise',4.5));
-  later(37000,()=>{startMusic('greet');$('dim').classList.add('on');const l=$('love');l.classList.remove('on');void l.offsetWidth;l.classList.add('on');showWishes()});
+  const ny=THEME()==='newyear',D=ny?5:3,o=(D-3)*1000;show.D=D;applyTheme();
+  cdShow(String(D),D===1);for(let k=1;k<D;k++)later(k*1000,()=>cdShow(String(D-k),k===D-1));
+  later(D*1000,()=>{if(ny){cdWord('Happy New Year!');volley(0,5)}sfxSparkle();fireBurst();startLanterns();const cap=$('caption');cap.textContent=`우리 반의 ${ny?'새해 ':''}소망 ${people.length}개가 하늘로 올라갑니다`;cap.classList.add(ny?'on2':'on');later(ny?2200:0,()=>cap.classList.add('on'));later(6000,()=>cap.classList.remove('on'))});
+  later(D*1000+200,()=>startMusic('rise'));
+  if(ny){fireworks(9000+o,35000+o);volley(26000+o,7);volley(31000+o,5)}else sleighT=performance.now()+14000;
+  later(26000+o,()=>{const m=$('merry');m.classList.remove('on');void m.offsetWidth;m.classList.add('on')});
+  later(35000+o,()=>$('merry').classList.remove('on'));
+  later(36500+o,()=>stopMusic('rise',4.5));
+  later(37000+o,()=>{startMusic('greet');$('dim').classList.add('on');const l=$('love');l.classList.remove('on');void l.offsetWidth;l.classList.add('on');showWishes()});
   $('launch').textContent='마을로 돌아가기';
 }
 function endShow(){stopAllSound(2);clearShow();clearLaunch();show=null;setTimeout(()=>{if(!show)startAmbient()},2600);layout();vO.maxPhi=1.5;vO.goal={phi:1.36,r:VR(),ty:5};$('launch').textContent='풍등 날리기';setTimeout(()=>{if(!show)$('wishes').textContent=''},1300)}
@@ -1041,7 +1084,7 @@ function watchClass(cls){
     unsubs.push(f.onSnapshot(f.query(f.collection(F.db,'classes',cls,'snowmen'),f.orderBy('createdAt')),snap=>{
       const list=[];snap.forEach(d=>{const v=d.data();if(v.hidden)return;list.push({id:d.id,name:String(v.name||'익명').slice(0,10),wish:String(v.wish||'').slice(0,30),look:v.look})});sync(list);
     },err=>{console.error(err);toast('마을 정보를 불러오지 못했어요 ('+err.code+')')}));
-    unsubs.push(f.onSnapshot(f.doc(F.db,'classes',cls),d=>setGreeting(d.exists()&&d.data().greeting),()=>{}));
+    unsubs.push(f.onSnapshot(f.doc(F.db,'classes',cls),d=>{const v=d.exists()?d.data():{};classGreeting=v.greeting||'';classTheme=v.theme||'auto';applyTheme()},()=>{}));
   }).catch(()=>toast('Firebase 연결 실패 — 인터넷을 확인하고 새로고침해 주세요'));
 }
 
@@ -1157,11 +1200,11 @@ function loop(){
     if(bMan){const u=bMan.userData;if(u.pop<1){u.pop=Math.min(1,u.pop+dt*3);const s=u.pop;bMan.scale.setScalar(.6+.4*(1+Math.sin(s*Math.PI*1.5)*(1-s)*.5)*s)}else bMan.scale.setScalar(1);if(u.item)u.item.rotation.y=Math.sin(t*1.5)*.5}
     stepSnow(bSnowPts,dt,t,.6);updOrbit(bO,bCam,dt);renderer.render(bScene,bCam);
   }else{
-    stepVillage(dt,t);stepBurst(dt,t);
+    stepVillage(dt,t);stepBurst(dt,t);stepFw(dt,t);
     star.rotation.y=t*.6;starGlow.material.opacity=.42+.1*Math.sin(t*1.2);
     treeLight.intensity=1.4+.2*Math.sin(t*3);
     if(show){const st=(performance.now()-show.t0)/1000;
-      if(st<3.3){const e=st/3.3,ee=e<.5?2*e*e:1-Math.pow(-2*e+2,2)/2;tree.rotation.y=show.spin0+ee*Math.PI*2;people.forEach((p,i)=>{const o=p.obj;if(!o)return;o.position.y=Math.abs(Math.sin(st*Math.PI*2.2+i*.7))*.5;o.rotation.y=p.rot+ee*Math.PI*2})}
+      const SD=(show.D||3)+.3;if(st<SD){const e=st/SD,ee=e<.5?2*e*e:1-Math.pow(-2*e+2,2)/2;tree.rotation.y=show.spin0+ee*Math.PI*2;people.forEach((p,i)=>{const o=p.obj;if(!o)return;o.position.y=Math.abs(Math.sin(st*Math.PI*2.2+i*.7))*.5;o.rotation.y=p.rot+ee*Math.PI*2})}
       else people.forEach((p,i)=>{const o=p.obj;if(!o)return;o.position.y=Math.abs(Math.sin(t*2.4+i*.9))*.12;o.rotation.y=p.rot})}
     people.forEach((p,i)=>{const o=p.obj;if(!o)return;const u=o.userData;if(u.pop<1){u.pop=Math.min(1,u.pop+dt*1.6);const s=u.pop;o.scale.setScalar(CS*(s<.7?s/.7*1.12:1.12-(s-.7)/.3*.12))}else o.scale.setScalar(CS);if(!reduce)o.rotation.z=Math.sin(t*1.4+i)*.025});
     stepSnow(vSnow,dt,t,reduce?.4:1);stepLaunch(dt,t);stepSleigh(dt,t);updOrbit(vO,vCam,dt);renderer.render(scene,vCam);
@@ -1193,11 +1236,13 @@ function adminInit(){
   function watch(c){
     if(unsub)unsub();docs=[];links(c);render(c);$('aGr').value='';
     unsub=F.fs.onSnapshot(F.fs.query(F.fs.collection(F.db,'classes',c,'snowmen'),F.fs.orderBy('createdAt')),s=>{docs=s.docs;render(c)},msg);
-    F.fs.getDoc(F.fs.doc(F.db,'classes',c)).then(d=>{$('aGr').value=(d.exists()&&d.data().greeting)||''}).catch(()=>{});
+    F.fs.getDoc(F.fs.doc(F.db,'classes',c)).then(d=>{const v=d.exists()?d.data():{};$('aGr').value=v.greeting||'';$('aTheme').value=v.theme||'auto';$('aGr').placeholder='비워 두면 기본 인사말: '+((v.theme==='xmas'||(v.theme!=='newyear'&&autoTheme()==='xmas'))?DEFAULT_GREETING:NY_GREETING).replace('\n',' ')}).catch(()=>{});
   }
   sel.onchange=()=>{const q=new URLSearchParams(location.search);q.set('class',sel.value);history.replaceState(null,'','?'+q.toString());watch(sel.value)};
   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=$(b.dataset.copy).textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('주소를 복사했어요'),()=>toast('복사하지 못했어요 — 주소를 길게 눌러 복사해 주세요'))});
   $('aQr').onclick=()=>showQR(stuURL(sel.value),`${sel.value} — 휴대폰 카메라로 찍어 들어와요`);
+  $('aThemeSave').onclick=()=>{const th=$('aTheme').value;F.fs.setDoc(F.fs.doc(F.db,'classes',sel.value),{theme:th},{merge:true}).then(()=>toast(`${sel.value} 테마를 저장했어요`),msg)};
+  $('aThemeAll').onclick=()=>{const th=$('aTheme').value;Promise.all(CLASSES.map(c=>F.fs.setDoc(F.fs.doc(F.db,'classes',c),{theme:th},{merge:true}))).then(()=>toast('모든 반의 테마를 저장했어요'),msg)};
   $('aGrSave').onclick=()=>{const g=$('aGr').value.trim().slice(0,80);F.fs.setDoc(F.fs.doc(F.db,'classes',sel.value),{greeting:g},{merge:true}).then(()=>toast(g?'인사말을 저장했어요':'기본 인사말로 되돌렸어요'),msg)};
   $('aReset').onclick=async()=>{
     const c=sel.value;if(!docs.length){toast('지울 눈사람이 없어요');return}
