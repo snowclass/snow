@@ -328,7 +328,7 @@ const rand=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const canvas=$('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio,MODE==='host'?1.25:2));
 
 /* ---------- 옵션 ---------- */
 const SKIN=[['#f6d3b5','밝은'],['#e0a67a','중간'],['#a8714a','짙은']];
@@ -904,12 +904,12 @@ function noise(out,t,dur,v,fc,hp){const c=AU.ctx,len=Math.max(1,c.sampleRate*dur
 function swell(out,t,dur,v){const c=AU.ctx,len=c.sampleRate*dur|0,b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
   const s=c.createBufferSource();s.buffer=b;const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=5000;const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+dur);g.gain.setValueAtTime(0,t+dur+.01);s.connect(f);f.connect(g);g.connect(out);s.start(t)}
 /* 효과음 */
-function sfxTick(final){const c=actx();if(!c)return;const out=bus(.9),t=c.currentTime+.01;bell(out,final?84:79,t,.3,.5);tone(out,'sine',NF(final?96:91),t,.002,.12,.15)}
-function sfxWhistle(){const c=actx();if(!c)return;const out=bus(.35),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(700,t);o.frequency.exponentialRampToValueAtTime(1500,t+1.4);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035,t+.2);g.gain.linearRampToValueAtTime(0,t+1.5);o.connect(g);g.connect(out);o.start(t);o.stop(t+1.6)}
-function sfxPop(big){const c=actx();if(!c)return;const out=bus(.55),t=c.currentTime;boom(out,t,big?.55:.38);for(let k=0;k<(big?14:8);k++)noise(out,t+.25+Math.random()*1.1,.04,.12,6000,true)}
-function sfxSparkle(){const c=actx();if(!c)return;const out=bus(.9),t=c.currentTime+.02;[72,76,79,84,88,91,96,100].forEach((m,i)=>bell(out,m,t+i*.055,.22,1.2));for(let i=0;i<16;i++)bell(out,96+(Math.random()*16|0),t+.45+Math.random()*.9,.07,.8);swell(out,t,.5,.05)}
+function liveTick(final){const c=actx();if(!c)return;const out=bus(.9),t=c.currentTime+.01;bell(out,final?84:79,t,.3,.5);tone(out,'sine',NF(final?96:91),t,.002,.12,.15)}
+function liveWhistle(){const c=actx();if(!c)return;const out=bus(.35),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(700,t);o.frequency.exponentialRampToValueAtTime(1500,t+1.4);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035,t+.2);g.gain.linearRampToValueAtTime(0,t+1.5);o.connect(g);g.connect(out);o.start(t);o.stop(t+1.6)}
+function livePop(big){const c=actx();if(!c)return;const out=bus(.55),t=c.currentTime;boom(out,t,big?.55:.38);for(let k=0;k<(big?14:8);k++)noise(out,t+.25+Math.random()*1.1,.04,.12,6000,true)}
+function liveSparkle(){const c=actx();if(!c)return;const out=bus(.9),t=c.currentTime+.02;[72,76,79,84,88,91,96,100].forEach((m,i)=>bell(out,m,t+i*.055,.22,1.2));for(let i=0;i<16;i++)bell(out,96+(Math.random()*16|0),t+.45+Math.random()*.9,.07,.8);swell(out,t,.5,.05)}
 /* 풍등 상승 음악 (약 34초: 잔잔하게 시작 → 점점 웅장 → 26초쯤 절정) */
-function playRiseSynth(){const c=actx();if(!c)return null;const out=bus(.9),T=c.currentTime+.05,b=60/84,bar=b*4;
+function riseLive(){const c=actx();if(!c)return null;const out=bus(.9),T=c.currentTime+.05,b=60/84,bar=b*4;
   const C=[48,60,64,67],Am=[45,57,60,64],F=[41,57,60,65],G=[43,55,59,62];
   const CH=[C,Am,F,G,C,Am,F,G,C,F,G,C],N=CH.length,PV=[.14,.16,.17,.19,.21,.23,.26,.29,.33,.34,.35,.36];
   CH.forEach((ch,i)=>{const t=T+i*bar,last=i===N-1;pad(out,ch,t,last?bar*1.6:bar,PV[i]);
@@ -971,7 +971,18 @@ const songLen=s=>s.mel.reduce((a,m)=>a+m[1],0)*s.q;
 function carolSpec(){const list=carolList(),gap=1.2,dur=list.reduce((a,s)=>a+songLen(s)+gap,0);return ['carol-'+THEME(),dur,()=>{const out=bus(1);let t=.15;list.forEach(s=>{playSong(out,s,t);t+=songLen(s)+gap})}]}
 function playCarols(){const [k,d,b]=carolSpec();return loopPlayer(k,d,b,.75,3)}
 /* 큰 화면을 열면 미리 녹음해 둬서, 클릭하자마자 바로 나오게 */
-function warmMusic(){if(!window.OfflineAudioContext)return;const [k,d,b]=carolSpec();renderLoop(k,d,b).then(()=>renderLoop('greet',GCH.length*GBAR,greetCycle)).catch(()=>{})}
+/* 모든 소리를 미리 만들어 두고(녹음) 재생만 → 교실 컴퓨터가 3D를 그리느라 바빠도 소리가 끊기지 않음 */
+const RISE_DUR=12*(60/84)*4+4.5;
+const SFX=[['tick',.7,()=>liveTick(false)],['tickF',.7,()=>liveTick(true)],['sparkle',2.8,liveSparkle],['pop',2.2,()=>livePop(false)],['popBig',2.4,()=>livePop(true)],['whistle',1.7,liveWhistle]];
+function playBuf(key,level=1){const c=actx(),b=loopCache[key];if(!c||!b)return false;const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=level;s.connect(g);g.connect(AU.master);s.start();return true}
+function sfxTick(final){if(!playBuf(final?'tickF':'tick'))liveTick(final)}
+function sfxSparkle(){if(!playBuf('sparkle'))liveSparkle()}
+function sfxPop(big){if(!playBuf(big?'popBig':'pop'))livePop(big)}
+function sfxWhistle(){if(!playBuf('whistle'))liveWhistle()}
+function playRiseSynth(){if(!loopCache.rise)return riseLive();const c=actx();if(!c)return null;const out=c.createGain();out.gain.value=1;out.connect(AU.master);const s=c.createBufferSource();s.buffer=loopCache.rise;s.connect(out);s.start();out._stop=()=>{try{s.stop(c.currentTime+5)}catch(_){}};return out}
+let warming=null;
+function warmMusic(){if(warming||!window.OfflineAudioContext)return warming;
+  warming=(async()=>{try{const t0=performance.now();for(const [k,d,b] of SFX)await renderLoop(k,d,b);const [k,d,b]=carolSpec();await renderLoop(k,d,b);await renderLoop('rise',RISE_DUR,riseLive);await renderLoop('greet',GCH.length*GBAR,greetCycle);console.log('[snow] 음악 준비 완료',Math.round(performance.now()-t0),'ms')}catch(e){console.error(e)}})();return warming}
 let amb=null;
 function startAmbient(){if(amb||show||MODE!=='host'||!actx())return;amb=AU.els.wait?{h:playEl('wait',3000)}:{bus:playCarols()}}
 window.__restartAmb=()=>{if(amb&&amb.bus){stopAmbient(1.5);setTimeout(()=>{if(!show)startAmbient()},1700)}};
