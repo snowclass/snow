@@ -937,7 +937,7 @@ async function renderLoop(key,dur,build){if(loopCache[key])return loopCache[key]
   try{build()}finally{Object.assign(AU,live);AU.offline=false}
   return loopCache[key]=await off.startRendering()}
 function loopPlayer(key,dur,build,level,fadeIn){const c=actx();if(!c)return null;const out=c.createGain();out.gain.setValueAtTime(0,c.currentTime);out.gain.linearRampToValueAtTime(level,c.currentTime+fadeIn);out.connect(AU.master);let alive=true,src=null;
-  renderLoop(key,dur,build).then(buf=>{if(!alive)return;src=c.createBufferSource();src.buffer=buf;src.loop=true;src.connect(out);src.start()}).catch(e=>console.error(e));
+  waitKey(key).then(()=>renderLoop(key,dur,build)).then(buf=>{if(!alive)return;src=c.createBufferSource();src.buffer=buf;src.loop=true;src.connect(out);src.start()}).catch(e=>console.error(e));
   out._stop=()=>{alive=false;if(src)try{src.stop(c.currentTime+5)}catch(_){}};return out}
 const GB=.6,GBAR=GB*3,GCH=[[48,64,67],[45,60,64],[41,60,65],[43,59,62],[48,64,67],[45,60,64],[43,59,65],[48,64,67]];
 const GMEL=[[[88,1],[86,.5],[84,1.5]],[[84,1],[83,.5],[81,1.5]],[[81,1],[84,1],[89,1]],[[88,1.5],[86,1.5]],[[88,1],[91,1],[88,1]],[[86,1],[84,1],[81,1]],[[83,1],[84,1],[86,1]],[[84,3]]];
@@ -980,9 +980,19 @@ function sfxSparkle(){if(!playBuf('sparkle'))liveSparkle()}
 function sfxPop(big){if(!playBuf(big?'popBig':'pop'))livePop(big)}
 function sfxWhistle(){if(!playBuf('whistle'))liveWhistle()}
 function playRiseSynth(){if(!loopCache.rise)return riseLive();const c=actx();if(!c)return null;const out=c.createGain();out.gain.value=1;out.connect(AU.master);const s=c.createBufferSource();s.buffer=loopCache.rise;s.connect(out);s.start();out._stop=()=>{try{s.stop(c.currentTime+5)}catch(_){}};return out}
-let warming=null;
+let warming=null;const keyWait={};
+function gotKey(k){(keyWait[k]||[]).forEach(f=>f());delete keyWait[k]}
+function waitKey(k){if(loopCache[k])return Promise.resolve();return new Promise(res=>{(keyWait[k]=keyWait[k]||[]).push(res);(warming||Promise.resolve()).then(res)})}
+/* 소리 파일(snow-sounds.js)을 불러와서 바로 재생할 수 있게 준비. 파일이 없으면 브라우저에서 직접 만들기(느림) */
+function loadSoundFile(){return new Promise(res=>{if(window.SNOW_SOUNDS)return res(true);const s=document.createElement('script');s.src='snow-sounds.js?v=2';s.onload=()=>res(!!window.SNOW_SOUNDS);s.onerror=()=>res(false);document.head.appendChild(s)})}
 function warmMusic(){if(warming||!window.OfflineAudioContext)return warming;
-  warming=(async()=>{try{const t0=performance.now();for(const [k,d,b] of SFX)await renderLoop(k,d,b);const [k,d,b]=carolSpec();await renderLoop(k,d,b);await renderLoop('rise',RISE_DUR,riseLive);await renderLoop('greet',GCH.length*GBAR,greetCycle);console.log('[snow] 음악 준비 완료',Math.round(performance.now()-t0),'ms')}catch(e){console.error(e)}})();return warming}
+  warming=(async()=>{try{
+    if(await loadSoundFile()){const dec=new OfflineAudioContext(1,1,44100),order=['tick','tickF','sparkle','carol-'+THEME(),'rise','greet','pop','popBig','whistle'];
+      const keys=[...new Set([...order,...Object.keys(window.SNOW_SOUNDS)])];
+      for(const k of keys){const uri=window.SNOW_SOUNDS[k];if(!uri||loopCache[k])continue;try{const ab=await (await fetch(uri)).arrayBuffer();loopCache[k]=await new Promise((ok,no)=>dec.decodeAudioData(ab,ok,no));gotKey(k)}catch(e){console.error('[snow] 소리 준비 실패',k,e)}}
+      console.log('[snow] 소리 파일 준비 완료');return}
+    console.warn('[snow] snow-sounds.js 파일이 없어 브라우저에서 소리를 만들어요 (느릴 수 있어요)');
+    const t0=performance.now();for(const [k,d,b] of SFX)await renderLoop(k,d,b);const [k,d,b]=carolSpec();await renderLoop(k,d,b);await renderLoop('rise',RISE_DUR,riseLive);await renderLoop('greet',GCH.length*GBAR,greetCycle);console.log('[snow] 음악 준비 완료',Math.round(performance.now()-t0),'ms')}catch(e){console.error(e)}})();return warming}
 let amb=null;
 function startAmbient(){if(amb||show||MODE!=='host'||!actx())return;amb=AU.els.wait?{h:playEl('wait',3000)}:{bus:playCarols()}}
 window.__restartAmb=()=>{if(amb&&amb.bus){stopAmbient(1.5);setTimeout(()=>{if(!show)startAmbient()},1700)}};
@@ -1033,7 +1043,7 @@ function startShow(){
   actx();clearShow();clearLaunch();stopAllSound(1.2);$('wishes').textContent='';
   show={t0:performance.now(),spin0:tree.rotation.y};
   vO.goal={phi:1.28,r:42,ty:6};lastTouch=performance.now();
-  const ny=THEME()==='newyear',D=ny?5:3,o=(D-3)*1000;show.D=D;applyTheme();if(!AU.els.greet)renderLoop('greet',GCH.length*GBAR,greetCycle).catch(()=>{});
+  const ny=THEME()==='newyear',D=ny?5:3,o=(D-3)*1000;show.D=D;applyTheme();warmMusic();
   cdShow(String(D),D===1);for(let k=1;k<D;k++)later(k*1000,()=>cdShow(String(D-k),k===D-1));
   later(D*1000,()=>{if(ny){cdWord('Happy New Year!');volley(0,5)}sfxSparkle();fireBurst();startLanterns();const cap=$('caption');cap.textContent=`우리 반의 ${ny?'새해 ':''}소망 ${people.length}개가 하늘로 올라갑니다`;cap.classList.add(ny?'on2':'on');later(ny?2200:0,()=>cap.classList.add('on'));later(6000,()=>cap.classList.remove('on'))});
   later(D*1000+200,()=>startMusic('rise'));
@@ -1201,7 +1211,7 @@ const isHost=MODE==='host';
 $('toBuild').classList.toggle('hidden',isHost);
 $('qrBtn').classList.toggle('hidden',!isHost);
 ['sndBtn','musBtn'].forEach(id=>$(id).classList.toggle('hidden',!isHost));
-if(isHost){initMusicUI();setTimeout(warmMusic,3000);const kick=()=>{startAmbient();removeEventListener('pointerdown',kick);removeEventListener('keydown',kick)};addEventListener('pointerdown',kick);addEventListener('keydown',kick);setTimeout(()=>toast('화면을 한 번 클릭하면 대기 캐롤이 잔잔하게 흘러나와요'),2500)}
+if(isHost){initMusicUI();setTimeout(warmMusic,600);const kick=()=>{startAmbient();removeEventListener('pointerdown',kick);removeEventListener('keydown',kick)};addEventListener('pointerdown',kick);addEventListener('keydown',kick);setTimeout(()=>toast('화면을 한 번 클릭하면 대기 캐롤이 잔잔하게 흘러나와요'),2500)}
 $('launch').classList.toggle('hidden',!isHost);
 $('tabs').classList.toggle('hidden',isHost);
 function start(){
