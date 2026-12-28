@@ -880,7 +880,7 @@ function actx(){
     AU.master=c.createGain();AU.master.gain.value=AU.muted?0:AU.vol;const cp=c.createDynamicsCompressor();cp.threshold.value=-10;cp.ratio.value=4;AU.master.connect(cp);cp.connect(c.destination);
     const len=c.sampleRate*2.6,b=c.createBuffer(2,len,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}
     const cv=c.createConvolver();cv.buffer=b;AU.rev=c.createGain();AU.rev.gain.value=.32;AU.rev.connect(cv);cv.connect(AU.master)}
-  if(AU.ctx.state==='suspended')AU.ctx.resume();return AU.ctx}
+  if(AU.ctx.state==='suspended'&&!AU.offline)AU.ctx.resume();return AU.ctx}
 function setVolume(){if(AU.master)AU.master.gain.setTargetAtTime(AU.muted?0:AU.vol,AU.ctx.currentTime,.05);Object.values(AU.els).forEach(el=>{if(el){el.muted=AU.muted;el.volume=Math.min(1,AU.vol*(el._fade??1))}})}
 function bus(level=1){const c=actx(),g=c.createGain();g.gain.value=level;g.connect(AU.master);const s=c.createGain();s.gain.value=1;g.connect(s);s.connect(AU.rev);AU.buses.push(g);return g}
 function fadeBus(g,sec){if(!g||!AU.ctx)return;const t=AU.ctx.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+sec);setTimeout(()=>{try{g.disconnect()}catch(e){}},sec*1000+200)}
@@ -927,12 +927,22 @@ function playRiseSynth(){const c=actx();if(!c)return null;const out=bus(.9),T=c.
   [72,76,79,84].forEach(m=>lead(out,m,T+11*bar,3.8*b,.07));
   return out}
 /* 인사말 오르골 (반복) */
-function playGreetSynth(){const c=actx();if(!c)return null;const out=bus(0);out.gain.setValueAtTime(0,c.currentTime);out.gain.linearRampToValueAtTime(.9,c.currentTime+7);let alive=true,next=c.currentTime+.1;
-  const b=.6,bar=b*3,CH=[[48,64,67],[45,60,64],[41,60,65],[43,59,62],[48,64,67],[45,60,64],[43,59,65],[48,64,67]];
-  const MEL=[[[88,1],[86,.5],[84,1.5]],[[84,1],[83,.5],[81,1.5]],[[81,1],[84,1],[89,1]],[[88,1.5],[86,1.5]],[[88,1],[91,1],[88,1]],[[86,1],[84,1],[81,1]],[[83,1],[84,1],[86,1]],[[84,3]]];
-  const sched=()=>{if(!alive)return;const T=next;CH.forEach((ch,i)=>{const t=T+i*bar;box(out,ch[0]-12+12,t,.12);box(out,ch[1],t+b,.07);box(out,ch[2],t+b,.06);box(out,ch[1],t+2*b,.06);box(out,ch[2],t+2*b,.05);
-      let o=0;MEL[i].forEach(([m,d])=>{box(out,m,t+o*b,.2);o+=d})});next=T+CH.length*bar;AU.timers.push(setTimeout(sched,(next-c.currentTime-1.5)*1000))};
-  sched();out._stop=()=>{alive=false};return out}
+/* 반복 음악은 한 바퀴를 미리 녹음(렌더)해 두고 끊김 없이 반복 재생 — 타이머에 기대지 않아서 탭을 옮겨도 멈추지 않음 */
+const loopCache={};
+async function renderLoop(key,dur,build){if(loopCache[key])return loopCache[key];
+  const live={ctx:AU.ctx,master:AU.master,rev:AU.rev,buses:AU.buses},sr=32000,off=new OfflineAudioContext(2,Math.ceil(sr*dur),sr);
+  AU.ctx=off;AU.offline=true;AU.buses=[];AU.master=off.createGain();AU.master.connect(off.destination);
+  const len=sr*1.8|0,b=off.createBuffer(2,len,sr);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let k=0;k<len;k++)d[k]=(Math.random()*2-1)*Math.pow(1-k/len,2.6)}
+  const cv=off.createConvolver();cv.buffer=b;AU.rev=off.createGain();AU.rev.gain.value=.32;AU.rev.connect(cv);cv.connect(AU.master);
+  try{build()}finally{Object.assign(AU,live);AU.offline=false}
+  return loopCache[key]=await off.startRendering()}
+function loopPlayer(key,dur,build,level,fadeIn){const c=actx();if(!c)return null;const out=c.createGain();out.gain.setValueAtTime(0,c.currentTime);out.gain.linearRampToValueAtTime(level,c.currentTime+fadeIn);out.connect(AU.master);let alive=true,src=null;
+  renderLoop(key,dur,build).then(buf=>{if(!alive)return;src=c.createBufferSource();src.buffer=buf;src.loop=true;src.connect(out);src.start()}).catch(e=>console.error(e));
+  out._stop=()=>{alive=false;if(src)try{src.stop(c.currentTime+5)}catch(_){}};return out}
+const GB=.6,GBAR=GB*3,GCH=[[48,64,67],[45,60,64],[41,60,65],[43,59,62],[48,64,67],[45,60,64],[43,59,65],[48,64,67]];
+const GMEL=[[[88,1],[86,.5],[84,1.5]],[[84,1],[83,.5],[81,1.5]],[[81,1],[84,1],[89,1]],[[88,1.5],[86,1.5]],[[88,1],[91,1],[88,1]],[[86,1],[84,1],[81,1]],[[83,1],[84,1],[86,1]],[[84,3]]];
+function greetCycle(){const out=bus(1);GCH.forEach((ch,i)=>{const t=i*GBAR;box(out,ch[0],t,.12);box(out,ch[1],t+GB,.07);box(out,ch[2],t+GB,.06);box(out,ch[1],t+2*GB,.06);box(out,ch[2],t+2*GB,.05);let o=0;GMEL[i].forEach(([m,d])=>{box(out,m,t+o*GB,.2);o+=d})})}
+function playGreetSynth(){return loopPlayer('greet',GCH.length*GBAR,greetCycle,.9,7)}
 /* 내 음악 파일 (이 컴퓨터의 브라우저 안에만 저장) */
 const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('snow-music',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function idbSet(k,v){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('m','readwrite');v?tx.objectStore('m').put(v,k):tx.objectStore('m').delete(k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
@@ -957,8 +967,11 @@ const CHORD={C:[48,55,64],F:[41,57,65],G:[43,59,62],D:[38,54,57],B:[46,58,65]};
 function playSong(out,s,T){let t=T;s.mel.forEach(([m,d])=>{box(out,m+12,t,.18);t+=d*s.q});
   [...s.ch].forEach((c,i)=>{const bt=T+((s.pick||0)+i*s.bar)*s.q,ch=CHORD[c];box(out,ch[0],bt,.09);for(let k=1;k<s.bar;k++){box(out,ch[1],bt+k*s.q,.045);box(out,ch[2],bt+k*s.q,.04)}});
   return t-T}
-function playCarols(){const c=actx();if(!c)return null;const out=bus(0);out.gain.setValueAtTime(0,c.currentTime);out.gain.linearRampToValueAtTime(.75,c.currentTime+3);let alive=true,i=0,next=c.currentTime+.3;
-  const list=carolList(),sched=()=>{if(!alive)return;const d=playSong(out,list[i++%list.length],next);next+=d+2.5;AU.timers.push(setTimeout(sched,Math.max(0,(next-c.currentTime-2)*1000)))};sched();out._stop=()=>{alive=false};return out}
+const songLen=s=>s.mel.reduce((a,m)=>a+m[1],0)*s.q;
+function carolSpec(){const list=carolList(),gap=1.2,dur=list.reduce((a,s)=>a+songLen(s)+gap,0);return ['carol-'+THEME(),dur,()=>{const out=bus(1);let t=.15;list.forEach(s=>{playSong(out,s,t);t+=songLen(s)+gap})}]}
+function playCarols(){const [k,d,b]=carolSpec();return loopPlayer(k,d,b,.75,3)}
+/* 큰 화면을 열면 미리 녹음해 둬서, 클릭하자마자 바로 나오게 */
+function warmMusic(){if(!window.OfflineAudioContext)return;const [k,d,b]=carolSpec();renderLoop(k,d,b).then(()=>renderLoop('greet',GCH.length*GBAR,greetCycle)).catch(()=>{})}
 let amb=null;
 function startAmbient(){if(amb||show||MODE!=='host'||!actx())return;amb=AU.els.wait?{h:playEl('wait',3000)}:{bus:playCarols()}}
 window.__restartAmb=()=>{if(amb&&amb.bus){stopAmbient(1.5);setTimeout(()=>{if(!show)startAmbient()},1700)}};
@@ -1009,7 +1022,7 @@ function startShow(){
   actx();clearShow();clearLaunch();stopAllSound(1.2);$('wishes').textContent='';
   show={t0:performance.now(),spin0:tree.rotation.y};
   vO.goal={phi:1.28,r:42,ty:6};lastTouch=performance.now();
-  const ny=THEME()==='newyear',D=ny?5:3,o=(D-3)*1000;show.D=D;applyTheme();
+  const ny=THEME()==='newyear',D=ny?5:3,o=(D-3)*1000;show.D=D;applyTheme();if(!AU.els.greet)renderLoop('greet',GCH.length*GBAR,greetCycle).catch(()=>{});
   cdShow(String(D),D===1);for(let k=1;k<D;k++)later(k*1000,()=>cdShow(String(D-k),k===D-1));
   later(D*1000,()=>{if(ny){cdWord('Happy New Year!');volley(0,5)}sfxSparkle();fireBurst();startLanterns();const cap=$('caption');cap.textContent=`우리 반의 ${ny?'새해 ':''}소망 ${people.length}개가 하늘로 올라갑니다`;cap.classList.add(ny?'on2':'on');later(ny?2200:0,()=>cap.classList.add('on'));later(6000,()=>cap.classList.remove('on'))});
   later(D*1000+200,()=>startMusic('rise'));
@@ -1177,7 +1190,7 @@ const isHost=MODE==='host';
 $('toBuild').classList.toggle('hidden',isHost);
 $('qrBtn').classList.toggle('hidden',!isHost);
 ['sndBtn','musBtn'].forEach(id=>$(id).classList.toggle('hidden',!isHost));
-if(isHost){initMusicUI();const kick=()=>{startAmbient();removeEventListener('pointerdown',kick);removeEventListener('keydown',kick)};addEventListener('pointerdown',kick);addEventListener('keydown',kick);setTimeout(()=>toast('화면을 한 번 클릭하면 대기 캐롤이 잔잔하게 흘러나와요'),2500)}
+if(isHost){initMusicUI();setTimeout(warmMusic,3000);const kick=()=>{startAmbient();removeEventListener('pointerdown',kick);removeEventListener('keydown',kick)};addEventListener('pointerdown',kick);addEventListener('keydown',kick);setTimeout(()=>toast('화면을 한 번 클릭하면 대기 캐롤이 잔잔하게 흘러나와요'),2500)}
 $('launch').classList.toggle('hidden',!isHost);
 $('tabs').classList.toggle('hidden',isHost);
 function start(){
